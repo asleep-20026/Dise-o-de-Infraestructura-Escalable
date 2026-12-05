@@ -51,6 +51,11 @@ jobs:
           USE_MEMORY_CHECKPOINTER: "true"
           SERVERLESS_MODE: local_fallback
           USE_INMEMORY_STORAGE: "true"
+          PERSISTENCE_PROVIDER: memory
+          AZURE_OPENAI_ENDPOINT: https://ci-dummy.openai.azure.com/
+          AZURE_OPENAI_API_KEY: ci-dummy-key-not-used
+          AZURE_OPENAI_DEPLOYMENT_NAME: ci-dummy-deployment
+          AZURE_OPENAI_API_VERSION: "2024-12-01-preview"
         run: |
           pytest tests/unit tests/integration tests/e2e -v -m "not live_azure" --cov=agent-chat/src --cov=azure-functions/shared
 
