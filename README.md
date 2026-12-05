@@ -328,5 +328,6 @@ Ejecutado el `2026-12-05T23:29:38Z` con `25` peticiones por endpoint (`concurren
 ## Anexos: Documentación Complementaria
 - [Reporte de Pruebas E2E (Happy & Unhappy Path)](docs/REPORTE_PRUEBAS_E2E.md)
 - [Guía de Usuario](docs/GUIA_USUARIO.md)
+- [Casos de Demo en Vivo para Evaluación (Happy Path, Unhappy Path y Prompt Injection)](docs/GUIA_USUARIO.md#5-casos-de-demo-en-vivo-para-evaluación-swagger--api-rest)
 - [Guía de Administrador](docs/GUIA_ADMINISTRADOR.md)
 - [Resultados Raw del Benchmark](tests/load/benchmark_results.json)
