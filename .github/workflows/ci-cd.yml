@@ -89,7 +89,7 @@ jobs:
           tags: khronos-${{ matrix.service }}:${{ github.sha }}
 
       - name: Run Trivy vulnerability scanner (${{ matrix.service }})
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: khronos-${{ matrix.service }}:${{ github.sha }}
           format: table
