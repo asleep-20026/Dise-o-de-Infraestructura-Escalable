@@ -1,0 +1,162 @@
+<div class="chat-view" *ngIf="contact; else emptyState">
+      <!-- Header -->
+      <header class="chat-header">
+        <div class="chat-header-left">
+          <div class="header-avatar" [style.background]="avatarGradient">
+            {{ (contact.profile_name || 'D')[0].toUpperCase() }}
+          </div>
+          <div class="header-info">
+            <div class="header-title-row">
+              <h2>{{ contact.profile_name || 'Desconocido' }}</h2>
+              <span class="status-indicator" [class.human]="contact.bot_status === 'human_handoff'">
+                <span class="status-dot"></span>
+                {{ contact.bot_status === 'human_handoff' ? 'Modo Humano' : 'KhronosGen Activo' }}
+              </span>
+            </div>
+            <span class="header-phone">{{ contact.phone_number }}</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <app-button 
+            [type]="contact.bot_status === 'bot_active' ? 'warning' : 'primary'"
+            [loading]="isUpdatingStatus"
+            [loadingText]="contact.bot_status === 'bot_active' ? 'Pausando...' : 'Reanudando...'"
+            [disabled]="isClosingChat"
+            (onClick)="onToggleStatus.emit()">
+            {{ contact.bot_status === 'bot_active' ? '⏸ Pausar Bot' : '▶ Reanudar Bot' }}
+          </app-button>
+          
+          <app-button 
+            type="danger" 
+            [disabled]="isUpdatingStatus || isClosingChat"
+            (onClick)="openCloseModal()">
+            ✕ Cerrar
+          </app-button>
+        </div>
+      </header>
+
+      <!-- Banner de Regla: Modo Intervención Humana -->
+      <div class="human-mode-banner" *ngIf="contact.bot_status === 'human_handoff'">
+        <div class="banner-badge">
+          <span class="pulse-dot"></span>
+          OPERADOR ACTIVO
+        </div>
+        <div class="banner-info">
+          <strong>Modo Intervención Humana Habilitado</strong>
+          <span>KhronosGen está pausado para este cliente. El bot no responderá automáticamente; puedes responder manualmente escribiendo en el campo inferior.</span>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div class="chat-messages" #scrollMe>
+        <div class="msg-date-badge" *ngIf="messages.length">Conversación en vivo</div>
+        
+        <div *ngFor="let msg of messages; let i = index"
+             [ngClass]="['msg', msg.sender]"
+             [style.animation-delay]="i * 20 + 'ms'">
+          <div class="msg-bubble" [innerHTML]="formatMessage(msg.text)"></div>
+          <span class="msg-label">{{ msg.sender === 'user' ? '👤 Cliente' : '🤖 KhronosGen' }}</span>
+        </div>
+
+        <div class="msg bot typing-indicator-container" *ngIf="isTyping">
+          <div class="msg-bubble typing-bubble">
+            <span class="typing-dot"></span>
+            <span class="typing-dot"></span>
+            <span class="typing-dot"></span>
+          </div>
+          <span class="msg-label">🤖 KhronosGen escribiendo...</span>
+        </div>
+
+        <div *ngIf="messages.length === 0" class="no-messages">
+          <div class="no-msg-card">
+            <div class="no-msg-icon">✨</div>
+            <h3>Sin mensajes recientes</h3>
+            <p>El historial de este chat está limpio. Cuando el cliente envíe un mensaje o reactives el chat, los mensajes aparecerán aquí en tiempo real.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input Bar -->
+      <form class="chat-input" [class.human-active]="contact.bot_status === 'human_handoff'" (submit)="onSubmit($event)">
+        <div class="input-container">
+          <input 
+            type="text" 
+            [placeholder]="contact.bot_status === 'bot_active' ? '🤖 Bot KhronosGen activo — Pausa el bot para responder manualmente...' : '✍️ Escribe una respuesta como operador humano (se enviará a WhatsApp)...'"
+            [(ngModel)]="inputText"
+            name="messageText"
+            (input)="onInputTyping()"
+            [disabled]="contact.bot_status === 'bot_active'"
+            autocomplete="off"
+          />
+        </div>
+        <button class="send-btn" type="submit"
+                [disabled]="!inputText.trim() || contact.bot_status === 'bot_active'">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </form>
+
+      <!-- Modal de Confirmación: Cerrar Chat -->
+      <div class="modal-backdrop" *ngIf="showCloseModal" (click)="cancelCloseModal()">
+        <div class="modal-card" (click)="$event.stopPropagation()">
+          <div class="modal-icon-wrap">
+            <div class="modal-danger-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+          </div>
+
+          <div class="modal-content">
+            <h3>¿Cerrar conversación con {{ contact.profile_name || contact.phone_number }}?</h3>
+            <p class="modal-desc">
+              Esta acción aplicará las siguientes reglas del sistema:
+            </p>
+            <ul class="modal-rules-list">
+              <li>
+                <span class="rule-bullet">1</span>
+                <span><strong>Mensaje de despedida:</strong> Se enviará un mensaje formal por WhatsApp notificando que la conversación fue cerrada.</span>
+              </li>
+              <li>
+                <span class="rule-bullet">2</span>
+                <span><strong>Reinicio de memoria:</strong> Se vaciará el historial de contexto en LangGraph y DynamoDB.</span>
+              </li>
+              <li>
+                <span class="rule-bullet">3</span>
+                <span><strong>Reactivación automática:</strong> KhronosGen volverá a estar activo para atender al cliente en caso de que vuelva a escribir.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="modal-actions">
+            <app-button type="secondary" [disabled]="isClosingChat" (onClick)="cancelCloseModal()">
+              Cancelar
+            </app-button>
+            <app-button 
+              type="danger" 
+              [loading]="isClosingChat" 
+              loadingText="Cerrando conversación..."
+              (onClick)="confirmClose()">
+              Confirmar y Cerrar
+            </app-button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <ng-template #emptyState>
+      <div class="empty-state">
+        <div class="empty-icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <h2>Selecciona un chat</h2>
+        <p>Elige un contacto de la barra lateral para ver<br/>su historial de conversación en tiempo real.</p>
+      </div>
+    </ng-template>

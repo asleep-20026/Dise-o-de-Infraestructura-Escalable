@@ -1,0 +1,110 @@
+services:
+  - type: web
+    name: tazas-inventory-api
+    env: python
+    plan: free
+    rootDir: inventory_microservice
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PERSISTENCE_PROVIDER
+        value: azure_cosmos
+      - key: AZURE_COSMOS_ENDPOINT
+        sync: false
+      - key: AZURE_COSMOS_KEY
+        sync: false
+      - key: AZURE_COSMOS_DATABASE
+        value: khronos-db
+      - key: AZURE_COSMOS_CONTAINER_PRODUCTS
+        value: TazasProducts
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: us-east-1
+      - key: DYNAMODB_TABLE_PRODUCTS
+        value: TazasProducts
+      - key: DYNAMODB_TABLE_FAQ
+        value: TazasFAQ
+
+  - type: web
+    name: tazas-agent-chat
+    env: python
+    plan: free
+    rootDir: agent-chat
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: INVENTORY_API_URL
+        value: "https://tazas-inventory-api.onrender.com/api/v1"
+      - key: PERSISTENCE_PROVIDER
+        value: azure_cosmos
+      - key: AZURE_COSMOS_ENDPOINT
+        sync: false
+      - key: AZURE_COSMOS_KEY
+        sync: false
+      - key: AZURE_COSMOS_DATABASE
+        value: khronos-db
+      - key: AZURE_COSMOS_CONTAINER_MEMORY
+        value: TazasChatHistory
+      - key: AZURE_COSMOS_CONTAINER_CONTACTS
+        value: TazasContacts
+      - key: AZURE_FUNCTIONS_BASE_URL
+        value: "https://func-khronos-p3-5f98.azurewebsites.net"
+      - key: AZURE_FUNCTIONS_KEY
+        sync: false
+      - key: SERVERLESS_MODE
+        value: azure
+      - key: TOOL_CACHE_TTL_SECONDS
+        value: "120"
+      - key: APPLICATIONINSIGHTS_CONNECTION_STRING
+        sync: false
+      - key: AGENT_MAX_REACT_STEPS
+        value: "8"
+      - key: AGENT_CONTEXT_WINDOW_MESSAGES
+        value: "16"
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: us-east-1
+      - key: AZURE_OPENAI_API_KEY
+        sync: false
+      - key: AZURE_OPENAI_ENDPOINT
+        sync: false
+      - key: AZURE_OPENAI_API_VERSION
+        value: 2024-12-01-preview
+      - key: AZURE_OPENAI_DEPLOYMENT_NAME
+        value: gpt-5.1-prospectora
+      - key: AZURE_OPENAI_SMALL_DEPLOYMENT_NAME
+        value: gpt-4o-mini
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: DYNAMODB_TABLE_MEMORY
+        value: TazasChatHistory
+      - key: DYNAMODB_TABLE_CONTACTS
+        value: TazasContacts
+
+  - type: web
+    name: tazas-admin-dashboard
+    env: static
+    rootDir: admin-dashboard
+    buildCommand: "sed -i 's|RENDER_API_URL_PLACEHOLDER|https://tazas-agent-chat.onrender.com|g' src/environments/environment.prod.ts && sed -i 's|RENDER_WS_URL_PLACEHOLDER|wss://tazas-agent-chat.onrender.com|g' src/environments/environment.prod.ts && npm install && npm run build"
+    staticPublishPath: dist/admin-dashboard/browser
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22

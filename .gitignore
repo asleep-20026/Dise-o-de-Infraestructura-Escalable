@@ -1,0 +1,41 @@
+# Entornos Virtuales
+venv/
+.venv/
+env/
+
+# Variables de Entorno y Secretos
+.env
+.env.*
+!.env.example
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor e IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Generados por Gemini / Agent
+scratchpad_*
+brain/
+.system_generated/
+
+# Azure Functions / Deploy artifacts / Test temp
+local.settings.json
+azure-functions/local.settings.json
+*.zip
+tests/load/results/*.tmp

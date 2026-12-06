@@ -1,0 +1,5 @@
+<button [ngClass]="['btn', type]" [disabled]="disabled || loading" (click)="handleClick($event)">
+      <span *ngIf="loading" class="spinner"></span>
+      <ng-content *ngIf="!loading"></ng-content>
+      <span *ngIf="loading">{{ loadingText || 'Cargando...' }}</span>
+    </button>

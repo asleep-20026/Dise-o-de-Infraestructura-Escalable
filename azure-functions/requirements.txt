@@ -1,0 +1,4 @@
+azure-functions>=1.21.0
+azure-functions-durable>=1.2.9
+azure-data-tables>=12.5.0
+pydantic>=2.7.0

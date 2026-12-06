@@ -1,0 +1,32 @@
+<div class="shell">
+      <!-- Toast Flotante -->
+      <div class="toast-container" *ngIf="toast">
+        <div class="toast" [ngClass]="toast.type">
+          <span class="toast-icon">
+            {{ toast.type === 'success' ? '✅' : toast.type === 'warning' ? '⚠️' : 'ℹ️' }}
+          </span>
+          <span class="toast-text">{{ toast.text }}</span>
+        </div>
+      </div>
+
+      <div class="app-container glass-panel">
+        <app-sidebar 
+          [contacts]="contacts" 
+          [activeContact]="activeContact"
+          [loading]="loading"
+          (onContactSelect)="onContactSelect.emit($event)">
+        </app-sidebar>
+        
+        <app-chat-window 
+          [contact]="activeContact"
+          [messages]="messages"
+          [isUpdatingStatus]="isUpdatingStatus"
+          [isClosingChat]="isClosingChat"
+          [isTyping]="isTyping"
+          (onToggleStatus)="onToggleStatus.emit()"
+          (onSendMessage)="onSendMessage.emit($event)"
+          (onCloseChat)="onCloseChat.emit()"
+          (onAgentTyping)="onAgentTyping.emit()">
+        </app-chat-window>
+      </div>
+    </div>

@@ -1,0 +1,19 @@
+<div 
+      class="contact-item" 
+      [class.active]="isActive"
+      (click)="onClick.emit(contact)">
+      
+      <div class="avatar" [style.background]="avatarGradient">
+        {{ initial }}
+      </div>
+
+      <div class="contact-body">
+        <div class="contact-row">
+          <span class="contact-name">{{ contact.profile_name || 'Desconocido' }}</span>
+          <app-badge [status]="contact.bot_status">
+            {{ contact.bot_status === 'human_handoff' ? '⏸ Pausado' : '✦ Bot' }}
+          </app-badge>
+        </div>
+        <span class="contact-phone">{{ contact.phone_number }}</span>
+      </div>
+    </div>

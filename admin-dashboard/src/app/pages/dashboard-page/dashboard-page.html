@@ -1,0 +1,15 @@
+<app-dashboard-template
+      [contacts]="contacts"
+      [activeContact]="activeContact"
+      [messages]="messages"
+      [loading]="loading"
+      [isUpdatingStatus]="isUpdatingStatus"
+      [isClosingChat]="isClosingChat"
+      [isTyping]="isTyping"
+      [toast]="toast"
+      (onContactSelect)="handleContactSelect($event)"
+      (onToggleStatus)="handleToggleStatus()"
+      (onSendMessage)="handleSendMessage($event)"
+      (onCloseChat)="handleCloseChat()"
+      (onAgentTyping)="handleAgentTyping()">
+    </app-dashboard-template>

@@ -1,0 +1,134 @@
+services:
+  agent-chat:
+    build: ./agent-chat
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./agent-chat:/app
+    environment:
+      - ENVIRONMENT
+      - OLLAMA_BASE_URL
+      - DYNAMODB_LOCAL_ENDPOINT
+      - OLLAMA_MODEL
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_DEFAULT_REGION
+      - DYNAMODB_TABLE_PRODUCTS
+      - DYNAMODB_TABLE_FAQ
+      - DYNAMODB_TABLE_MEMORY
+      - DYNAMODB_TABLE_CONTACTS
+      - INVENTORY_API_URL
+      - WHATSAPP_VERIFY_TOKEN
+      - WHATSAPP_PHONE_NUMBER_ID
+      - WHATSAPP_TOKEN
+      - AZURE_OPENAI_API_KEY
+      - AZURE_OPENAI_ENDPOINT
+      - AZURE_OPENAI_API_VERSION
+      - AZURE_OPENAI_DEPLOYMENT_NAME
+      - AZURE_OPENAI_SMALL_DEPLOYMENT_NAME
+      - AZURE_FUNCTIONS_BASE_URL
+      - AZURE_FUNCTIONS_KEY
+      - SERVERLESS_MODE
+      - TOOL_CACHE_TTL_SECONDS
+      - APPLICATIONINSIGHTS_CONNECTION_STRING
+      - API_ACCESS_KEY
+      - PERSISTENCE_PROVIDER
+      - AZURE_COSMOS_ENDPOINT
+      - AZURE_COSMOS_KEY
+      - AZURE_COSMOS_DATABASE
+      - AZURE_COSMOS_CONTAINER_MEMORY
+      - AZURE_COSMOS_CONTAINER_CONTACTS
+      - AZURE_COSMOS_CONTAINER_PRODUCTS
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - dynamodb-local
+      - ollama
+      - inventory-api
+    networks:
+      - chatbot-network
+
+  inventory-api:
+    build: ./inventory_microservice
+    ports:
+      - "8001:8001"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - ENVIRONMENT
+      - PERSISTENCE_PROVIDER
+      - AZURE_COSMOS_ENDPOINT
+      - AZURE_COSMOS_KEY
+      - AZURE_COSMOS_DATABASE
+      - AZURE_COSMOS_CONTAINER_PRODUCTS
+      - DYNAMODB_LOCAL_ENDPOINT
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_DEFAULT_REGION
+      - DYNAMODB_TABLE_PRODUCTS
+    depends_on:
+      - dynamodb-local
+    networks:
+      - chatbot-network
+
+  admin-dashboard:
+    build: ./admin-dashboard
+    ports:
+      - "4200:4200"
+    volumes:
+      - ./admin-dashboard:/app
+      - /app/node_modules
+    networks:
+      - chatbot-network
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.5.2
+    ports:
+      - "8002:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+    networks:
+      - chatbot-network
+
+  ollama:
+    image: ollama/ollama:0.3.14
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - chatbot-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ollama-init:
+    image: curlimages/curl:8.7.1
+    depends_on:
+      - ollama
+    networks:
+      - chatbot-network
+    command: >
+      sh -c "
+        echo 'Waiting for Ollama to be available...' &&
+        while ! curl -s http://ollama:11434/api/tags > /dev/null; do sleep 1; done &&
+        echo 'Ollama is up. Pulling qwen3-vl:8b model...' &&
+        curl -X POST http://ollama:11434/api/pull -d '{\"name\": \"qwen3-vl:8b\"}' &&
+        echo 'Model pulled successfully.'
+      "
+
+volumes:
+  ollama_data:
+
+networks:
+  chatbot-network:
+    external: true

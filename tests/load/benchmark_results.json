@@ -1,0 +1,99 @@
+{
+  "executed_at_utc": "2026-12-05T23:29:38.105901+00:00",
+  "function_app_url": "https://func-khronos-p3-5f98.azurewebsites.net",
+  "load_tests": [
+    {
+      "endpoint": "health",
+      "requests": 25,
+      "concurrency": 5,
+      "successes": 25,
+      "errors": 0,
+      "success_rate": 1.0,
+      "avg_ms": 716.17,
+      "p50_ms": 185.37,
+      "p95_ms": 4301.29,
+      "min_ms": 172.23,
+      "max_ms": 4551.4
+    },
+    {
+      "endpoint": "tools_catalog",
+      "requests": 25,
+      "concurrency": 5,
+      "successes": 25,
+      "errors": 0,
+      "success_rate": 1.0,
+      "avg_ms": 200.37,
+      "p50_ms": 149.41,
+      "p95_ms": 611.43,
+      "min_ms": 141.44,
+      "max_ms": 633.81
+    },
+    {
+      "endpoint": "tools_faq",
+      "requests": 25,
+      "concurrency": 5,
+      "successes": 25,
+      "errors": 0,
+      "success_rate": 1.0,
+      "avg_ms": 169.55,
+      "p50_ms": 147.55,
+      "p95_ms": 306.36,
+      "min_ms": 141.47,
+      "max_ms": 354.69
+    },
+    {
+      "endpoint": "tools_quote",
+      "requests": 25,
+      "concurrency": 5,
+      "successes": 25,
+      "errors": 0,
+      "success_rate": 1.0,
+      "avg_ms": 173.96,
+      "p50_ms": 147.86,
+      "p95_ms": 325.28,
+      "min_ms": 141.0,
+      "max_ms": 625.12
+    }
+  ],
+  "durable_workflows": {
+    "idempotency_verified": true,
+    "happy_path": {
+      "order_id": "ORD-20261205-8E2FFA",
+      "runtime_status": "Completed",
+      "output_status": "CONFIRMED",
+      "duration_ms": 1879.49
+    },
+    "saga_compensation": {
+      "order_id": "ORD-20261205-7D25CE",
+      "runtime_status": "Completed",
+      "output_status": "COMPENSATED",
+      "stock_restored": true,
+      "duration_ms": 6728.37
+    }
+  },
+  "agent_live_e2e": {
+    "status": "ok",
+    "steps": 3,
+    "tool_calls": 2,
+    "tool_errors": 0,
+    "hallucination_detected": false,
+    "latency_ms": 22232.84,
+    "metrics_snapshot": {
+      "task_success_rate": 1.0,
+      "tool_call_success_rate": 1.0,
+      "resolution_latency_ms": {
+        "avg": 22232.84,
+        "p50": 22232.84,
+        "p95": 22232.84
+      },
+      "avg_steps_per_task": 3.0,
+      "errors_detected_and_handled": 0
+    }
+  },
+  "cache_benchmark": {
+    "cold_azure_ms": 1031.9,
+    "warm_cache_ms": 0.04,
+    "cache_hit": true,
+    "speedup_factor": 25797.5
+  }
+}
