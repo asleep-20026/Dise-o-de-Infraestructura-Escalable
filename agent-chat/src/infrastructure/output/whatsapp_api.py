@@ -68,7 +68,7 @@ def send_whatsapp_interactive_terms(phone_number_id: str, to_number: str, text: 
     body_text = (
         text.strip()
         + "\n\n📄 Lee nuestros Términos y Condiciones aquí:\n"
-        "https://tazas-admin-dashboard.onrender.com/terms\n\n"
+        "https://ca-khronos-admin-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io/terms\n\n"
         "Por favor, acepta los términos para continuar."
     )
 

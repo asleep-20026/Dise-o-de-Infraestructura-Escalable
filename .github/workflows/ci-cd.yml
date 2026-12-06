@@ -16,6 +16,9 @@ env:
   PYTHON_VERSION: "3.12"
   AZURE_FUNCTIONAPP_NAME: func-khronos-p3-5f98
   AZURE_RESOURCE_GROUP: rg-khronos-agent-p3
+  AZURE_CONTAINER_REGISTRY: acrkhronosp35f98
+  AZURE_CONTAINER_APP_AGENT: ca-khronos-agent-p3-5f98
+  AZURE_CONTAINER_APP_ADMIN: ca-khronos-admin-p3-5f98
 
 jobs:
   test-and-lint:
@@ -119,13 +122,59 @@ jobs:
         run: |
           curl --fail --retry 5 --retry-delay 10 https://${{ env.AZURE_FUNCTIONAPP_NAME }}.azurewebsites.net/api/health
 
-  deploy-orchestrator:
-    name: Deploy Orchestrator (ACA / Render)
+  deploy-container-apps:
+    name: Deploy Container Apps (ACR + ACA)
     runs-on: ubuntu-latest
     needs: deploy-azure-functions
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     steps:
-      - name: Trigger Render Deploy Hook (if configured)
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_AGENT_CHAT != '' }}
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to Azure Container Registry
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
         run: |
-          curl --fail -X POST "${{ secrets.RENDER_DEPLOY_HOOK_AGENT_CHAT }}"
+          az acr login --name ${{ env.AZURE_CONTAINER_REGISTRY }}
+          az extension add --name containerapp --upgrade --yes
+
+      - name: Build, Push & Update agent-chat Container App
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        run: |
+          IMAGE_AGENT="${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/khronos-agent-chat:${{ github.sha }}"
+          docker build --platform linux/amd64 -t "$IMAGE_AGENT" ./agent-chat
+          docker push "$IMAGE_AGENT"
+          az containerapp update \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            --name ${{ env.AZURE_CONTAINER_APP_AGENT }} \
+            --image "$IMAGE_AGENT"
+
+      - name: Build, Push & Update admin-dashboard Container App
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        run: |
+          AGENT_FQDN=$(az containerapp show -g ${{ env.AZURE_RESOURCE_GROUP }} -n ${{ env.AZURE_CONTAINER_APP_AGENT }} --query "properties.configuration.ingress.fqdn" -o tsv)
+          IMAGE_ADMIN="${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/khronos-admin-dashboard:${{ github.sha }}"
+          docker build --platform linux/amd64 \
+            --build-arg "API_BASE_URL=https://${AGENT_FQDN}" \
+            --build-arg "WS_BASE_URL=wss://${AGENT_FQDN}" \
+            -t "$IMAGE_ADMIN" ./admin-dashboard
+          docker push "$IMAGE_ADMIN"
+          az containerapp update \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            --name ${{ env.AZURE_CONTAINER_APP_ADMIN }} \
+            --image "$IMAGE_ADMIN"
+
+      - name: Smoke Test Container Apps Health
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        run: |
+          AGENT_FQDN=$(az containerapp show -g ${{ env.AZURE_RESOURCE_GROUP }} -n ${{ env.AZURE_CONTAINER_APP_AGENT }} --query "properties.configuration.ingress.fqdn" -o tsv)
+          ADMIN_FQDN=$(az containerapp show -g ${{ env.AZURE_RESOURCE_GROUP }} -n ${{ env.AZURE_CONTAINER_APP_ADMIN }} --query "properties.configuration.ingress.fqdn" -o tsv)
+          curl --fail --retry 5 --retry-delay 10 "https://${AGENT_FQDN}/health"
+          curl --fail --retry 5 --retry-delay 10 "https://${ADMIN_FQDN}/"

@@ -7,14 +7,16 @@ FROM base AS builder
 COPY package*.json ./
 RUN npm ci || npm install
 COPY . .
-RUN sed -i 's/RENDER_API_URL_PLACEHOLDER/http:\/\/localhost:8000/g' src/environments/environment.prod.ts
-RUN sed -i 's/RENDER_WS_URL_PLACEHOLDER/ws:\/\/localhost:8000/g' src/environments/environment.prod.ts
+ARG API_BASE_URL=http://localhost:8000
+ARG WS_BASE_URL=ws://localhost:8000
+RUN sed -i "s|RENDER_API_URL_PLACEHOLDER|${API_BASE_URL}|g" src/environments/environment.prod.ts \
+    && sed -i "s|RENDER_WS_URL_PLACEHOLDER|${WS_BASE_URL}|g" src/environments/environment.prod.ts
 RUN npm run build -- --configuration production
 
 # Stage 3: Production (non-root unprivileged nginx)
 FROM nginxinc/nginx-unprivileged:alpine AS production
 COPY --from=builder /app/dist/admin-dashboard/browser /usr/share/nginx/html
-RUN sed -i 's/listen       8080;/listen       4200;/g' /etc/nginx/conf.d/default.conf
+RUN printf 'server {\n    listen 4200;\n    server_name _;\n    root /usr/share/nginx/html;\n    index index.html;\n    location / {\n        try_files $uri $uri/ /index.html;\n    }\n}\n' > /etc/nginx/conf.d/default.conf
 
 EXPOSE 4200
 

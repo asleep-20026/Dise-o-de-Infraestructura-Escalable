@@ -1,3 +1,4 @@
+import json
 from typing import List, Sequence
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END
@@ -189,6 +190,38 @@ class ChatbotNodes:
         last_msg_obj = messages[-1]
         last_message = last_msg_obj.content if isinstance(last_msg_obj.content, str) else str(last_msg_obj.content)
 
+        context_chunks = []
+        user_msgs = []
+        tool_errors = 0
+        payment_handoff = False
+        in_current_turn = True
+        for msg in reversed(messages[:-1]):
+            msg_type = getattr(msg, "type", "")
+            if msg_type == "tool":
+                tool_name = getattr(msg, "name", None) or "tool"
+                if len(context_chunks) < 6:
+                    context_chunks.append(f"- [{tool_name}] {msg.content}")
+                if in_current_turn:
+                    if '"ok": false' in str(msg.content).lower():
+                        tool_errors += 1
+                    if tool_name == "manage_order_fulfillment":
+                        try:
+                            parsed = json.loads(str(msg.content))
+                        except Exception:
+                            parsed = None
+                        if isinstance(parsed, dict) and parsed.get("ok") is True and "instance_id" in parsed and "workflow" not in parsed:
+                            payment_handoff = True
+            elif msg_type == "human":
+                if len(user_msgs) < 8:
+                    user_msgs.append(f"- {msg.content}")
+                in_current_turn = False
+            if len(context_chunks) >= 6 and len(user_msgs) >= 8:
+                break
+
+        request_handoff = bool(state.get("request_handoff", False)) or payment_handoff
+        if payment_handoff:
+            log_event("payment_submitted_human_handoff", trace_id=trace_id)
+
         # Si alcanzó el límite ReAct devolviendo tool_calls sin texto final, emitimos respuesta segura
         if getattr(last_msg_obj, "tool_calls", None) and not last_message.strip():
             safe_fallback = (
@@ -199,36 +232,24 @@ class ChatbotNodes:
                 "messages": [AIMessage(content=safe_fallback)],
                 "rejected": False,
                 "hallucination_detected": False,
+                "request_handoff": request_handoff,
             }
 
-        context_chunks = []
-        last_user_msg = ""
-        tool_errors = 0
-        in_current_turn = True
-        for msg in reversed(messages[:-1]):
-            msg_type = getattr(msg, "type", "")
-            if msg_type == "tool":
-                tool_name = getattr(msg, "name", None) or "tool"
-                context_chunks.append(f"- [{tool_name}] {msg.content}")
-                if in_current_turn and '"ok": false' in str(msg.content).lower():
-                    tool_errors += 1
-                if len(context_chunks) >= 6:
-                    break
-            elif msg_type == "human":
-                if not last_user_msg:
-                    last_user_msg = str(msg.content)
-                in_current_turn = False
         context = "\n".join(context_chunks)
+        recent_user_context = "\n".join(reversed(user_msgs)) if user_msgs else "Sin mensajes previos del cliente."
 
         prompt = (
             "Eres un auditor anti-alucinaciones para el asistente de la tienda Khronos (tazas personalizadas).\n"
             "FUENTES DE VERDAD VÁLIDAS (todo lo que siga estas reglas o datos NO es alucinación):\n"
             f"1. REGLAS E INSTRUCCIONES OFICIALES DEL ASISTENTE (SYSTEM_PROMPT):\n{SYSTEM_PROMPT}\n\n"
-            f"2. ÚLTIMO MENSAJE DEL CLIENTE (datos provistos por el cliente):\n{last_user_msg}\n\n"
+            f"2. MENSAJES RECIENTES DEL CLIENTE (datos, direcciones, referencias y diseños/temáticas personalizadas pedidas por el cliente):\n{recent_user_context}\n\n"
             f"3. CONTEXTO RECUPERADO DE TOOLS:\n{context if context else 'Sin contexto de tools en este turno.'}\n\n"
             f"RESPUESTA DEL ASISTENTE A AUDITAR:\n{last_message}\n\n"
-            "Evalúa si la respuesta contradice o inventa datos numéricos/fácticos falsos (precios, productos, stock, fechas, tracking_code o números de orden) "
-            "que no estén en las fuentes 1, 2 o 3. Parafrasear, resumir, usar '||', pedir confirmación o reportar estado 'Pending' es válido.\n"
+            "Evalúa si la respuesta contradice o inventa datos comerciales/fácticos falsos de la tienda "
+            "(precios, tarifas de envío, cuentas bancarias, stock, días de entrega, order_id o tracking_code) "
+            "que no estén en las fuentes 1, 2 o 3. Mencionar temáticas o diseños personalizados pedidos por el cliente "
+            "junto a un modelo del catálogo (ej. 'taza 3D mágica de Halo MC'), pedir datos faltantes, dar ejemplos "
+            "ilustrativos de referencia (ej. 'cerca al Jockey'), parafrasear o reportar estado 'Pending' es VÁLIDO y NO es alucinación.\n"
             "Si es consistente, responde ÚNICAMENTE 'SEGURO'. Si inventa o contradice datos fácticos, responde 'ALUCINACION | <motivo breve>'."
         )
 
@@ -251,12 +272,14 @@ class ChatbotNodes:
                 ],
                 "hallucination_detected": True,
                 "tool_errors_count": tool_errors,
+                "request_handoff": request_handoff,
             }
 
         return {
             "rejected": False,
             "hallucination_detected": False,
             "tool_errors_count": tool_errors,
+            "request_handoff": request_handoff,
         }
 
     def route_output(self, state: AgentState) -> str:

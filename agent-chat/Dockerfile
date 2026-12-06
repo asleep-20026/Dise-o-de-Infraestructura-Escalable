@@ -10,16 +10,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc build-essen
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip wheel --no-cache-dir --no-deps --wheel-dir /app/wheels -r requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # Stage 3: Production (non-root)
 FROM base AS production
 RUN groupadd --system appgroup && useradd --system --gid appgroup --home-dir /app --shell /sbin/nologin appuser
 
-COPY --from=builder /app/wheels /wheels
-COPY --from=builder /app/requirements.txt .
-RUN pip install --no-cache /wheels/* \
-    && rm -rf /wheels
+COPY --from=builder /install /usr/local
 
 COPY --chown=appuser:appgroup . .
 USER appuser

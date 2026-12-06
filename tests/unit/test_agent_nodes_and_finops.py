@@ -112,3 +112,64 @@ def test_metrics_registry_kpis():
     assert snap["kpis"]["tool_call_success_rate"] == 0.5
     assert snap["kpis"]["errors_detected_and_handled"] == 1
     assert snap["finops"]["estimated_cost_usd"] > 0
+
+
+def test_output_guardrail_includes_multi_turn_customer_context():
+    get_metrics_registry().reset()
+    captured_prompts = []
+
+    class _JudgeCaptureLLM:
+        def invoke(self, messages):
+            captured_prompts.append(messages[0].content)
+            return AIMessage(
+                content="SEGURO",
+                usage_metadata={"input_tokens": 80, "output_tokens": 3, "total_tokens": 83},
+            )
+
+    nodes = ChatbotNodes(llm=_JudgeCaptureLLM(), assistant_runnable=_JudgeCaptureLLM(), small_llm=_JudgeCaptureLLM())
+    history = [
+        HumanMessage(content="Quiero una taza 3D magica con diseño de Halo MC"),
+        AIMessage(content="¡Claro! ¿Para qué distrito y dirección sería el envío?"),
+        HumanMessage(content="Surco, Av. Derby"),
+        ToolMessage(content='{"ok": true, "products": [{"id": "PROD-004", "name": "TAZA 3D MAGICA BRILLANTE DE 11 OZ"}]}', name="check_inventory", tool_call_id="c1"),
+        AIMessage(content="Apenas me pases el número exacto y referencia, dejo tu orden creada con la taza 3D mágica de Halo MC."),
+    ]
+    out = nodes.output_guardrail_node({"messages": history, "trace_id": "t-judge"})
+    assert out["hallucination_detected"] is False
+    assert len(captured_prompts) == 1
+    assert "Halo MC" in captured_prompts[0]
+    assert "Av. Derby" in captured_prompts[0]
+
+
+def test_output_guardrail_triggers_human_handoff_on_payment_fulfillment_start():
+    get_metrics_registry().reset()
+    judge = _StubLLM("SEGURO")
+    nodes = ChatbotNodes(llm=judge, assistant_runnable=judge, small_llm=judge)
+
+    # Caso 1: manage_order_fulfillment(action='start') -> pausa el bot (request_handoff=True)
+    history_start = [
+        HumanMessage(content="[📷 Imagen recibida]"),
+        AIMessage(content="", tool_calls=[{"id": "c1", "name": "manage_order_fulfillment", "args": {"action": "start", "order_id": "ORD-20261209-46EF77"}}]),
+        ToolMessage(
+            content='{"ok": true, "instance_id": "fulfill-ORD-20261209-46EF77", "runtime_status": "Pending"}',
+            name="manage_order_fulfillment",
+            tool_call_id="c1",
+        ),
+        AIMessage(content="Recibimos tu comprobante y tu pedido está en validación; te paso con nuestro diseñador humano para coordinar tu taza."),
+    ]
+    out_start = nodes.output_guardrail_node({"messages": history_start, "trace_id": "t-pay-handoff"})
+    assert out_start["request_handoff"] is True
+
+    # Caso 2: manage_order_fulfillment(action='status') -> NO fuerza human_handoff
+    history_status = [
+        HumanMessage(content="¿Cómo va mi orden ORD-20261209-46EF77?"),
+        AIMessage(content="", tool_calls=[{"id": "c2", "name": "manage_order_fulfillment", "args": {"action": "status", "order_id": "ORD-20261209-46EF77"}}]),
+        ToolMessage(
+            content='{"order": {"ok": true}, "workflow": {"ok": true, "instance_id": "fulfill-ORD-20261209-46EF77", "runtime_status": "Completed"}}',
+            name="manage_order_fulfillment",
+            tool_call_id="c2",
+        ),
+        AIMessage(content="Tu pedido ORD-20261209-46EF77 está CONFIRMED."),
+    ]
+    out_status = nodes.output_guardrail_node({"messages": history_status, "trace_id": "t-pay-status"})
+    assert out_status.get("request_handoff", False) is False
