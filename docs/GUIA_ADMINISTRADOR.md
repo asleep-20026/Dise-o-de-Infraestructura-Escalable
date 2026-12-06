@@ -7,21 +7,7 @@
 
 ## 1. Arquitectura Operativa y Componentes
 
-```mermaid
-flowchart LR
-    USR["Clientes WhatsApp / API REST"] -->|"HTTPS Webhook"| ACA_ORQ["Container App: agent-chat (ca-khronos-agent-p3-5f98)"]
-    OPS["Asesores Humanos"] -->|"HTTPS / WSS"| ACA_ADM["Container App: admin-dashboard (ca-khronos-admin-p3-5f98)"]
-    ACA_ADM <-->|"REST + WebSockets"| ACA_ORQ
-    ACR["Azure Container Registry (acrkhronosp35f98)"] -.->|"Pull imágenes non-root"| ACA_ORQ
-    ACR -.->|"Pull imagen nginx unprivileged"| ACA_ADM
-    ACA_ORQ -->|"Small-First & ReAct"| AOAI["Azure OpenAI (gpt-5.1-prospectora)"]
-    ACA_ORQ -->|"Checkpoints & Contactos (Puerto Hexagonal)"| CDB["Azure Cosmos DB Serverless (cosmos-khronos-p3-5f98)"]
-    ACA_ORQ -->|"HTTPS + x-functions-key"| AF["Azure Functions + Durable Saga (func-khronos-p3-5f98)"]
-    AF -->|"Tablas & Task Hub"| ATS["Azure Table Storage (stkhronosp35f98)"]
-    AF -->|"Managed Identity (RBAC)"| KV["Azure Key Vault (kv-khronos-p3-5f98)"]
-    ACA_ORQ -->|"OpenTelemetry / Trace ID"| AI["Application Insights (appi-khronos-p3-5f98)"]
-    AF -->|"AppRequests / AppTraces"| AI
-```
+![Arquitectura General Operativa en Azure](images/arquitectura_general.jpg)
 
 | Componente | Tecnología | Ubicación / Recurso en Azure |
 |---|---|---|

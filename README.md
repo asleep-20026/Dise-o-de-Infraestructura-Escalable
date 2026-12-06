@@ -90,16 +90,7 @@
 
 ### 3.2 Diagrama del Flujo ReAct en LangGraph
 
-```mermaid
-flowchart TD
-    START((START)) --> IC["intent_classifier_node (Small-First)"]
-    IC -- "EXPLICIT_HANDOFF / Bloqueo" --> END_NODE((END))
-    IC -- "NORMAL" --> AST["assistant_node (ReAct + Context Trim)"]
-    AST -- "tool_calls && steps < 8" --> TOOLS["ToolNode (5 Azure Functions + TTL Cache)"]
-    TOOLS --> AST
-    AST -- "Respuesta final o steps >= 8" --> OG["output_guardrail_node (LLM-as-a-Judge)"]
-    OG -- "SEGURO / ALERTA" --> END_NODE
-```
+![Arquitectura Agéntica — Flujo ReAct y Guardrails](docs/images/arquitectura_agentica.jpg)
 
 ### 3.3 Trade-offs del Patrón ReAct + Guardrails
 - **Ventaja:** Autonomía real para recuperarse de errores (comprobado en vivo: el agente falló una llamada `404` por ID aproximado, consultó `check_inventory`, obtuvo `PROD-003` y completó la cotización).
@@ -137,23 +128,7 @@ Desplegado realmente en **`https://func-khronos-p3-5f98.azurewebsites.net`** (`e
 
 ## 6. Arquitectura Lógica y Cloud del Sistema
 
-```mermaid
-flowchart LR
-    U["Usuario (WhatsApp Cloud API / REST)"] --> ORQ["Container App: Orquestador FastAPI + LangGraph (ca-khronos-agent-p3-5f98)"]
-    OPS["Asesor Humano"] --> ADM["Container App: Admin Dashboard Angular (ca-khronos-admin-p3-5f98)"]
-    ADM <-->|"REST + WebSockets"| ORQ
-    ACR["Azure Container Registry (acrkhronosp35f98)"] -.->|"Imágenes non-root"| ORQ
-    ACR -.->|"Imagen nginx unprivileged"| ADM
-    ORQ -->|"Small-First & ReAct"| AOAI["Azure OpenAI (LLM + Judge)"]
-    ORQ -->|"Checkpoints & Contactos (Puerto Hexagonal)"| CDB["Azure Cosmos DB Serverless (cosmos-khronos-p3-5f98) / DynamoDB"]
-    ORQ -->|"HTTPS + x-functions-key + X-Trace-Id"| AF["Azure Functions v4 (func-khronos-p3-5f98)"]
-    AF -->|"5 Tools HTTP"| ATS["Azure Table Storage (stkhronosp35f98)"]
-    AF -->|"Start / Query"| DF["Azure Durable Functions (KhronosOrderHub)"]
-    DF -->|"Activities + Saga Rollback"| ATS
-    AF -->|"Managed Identity (RBAC)"| KV["Azure Key Vault (kv-khronos-p3-5f98)"]
-    ORQ -->|"OpenTelemetry"| AI["Application Insights (appi-khronos-p3-5f98)"]
-    AF -->|"Host & Worker Telemetry"| AI
-```
+![Arquitectura General del Sistema en Azure](docs/images/arquitectura_general.jpg)
 
 **Endpoints desplegados en vivo (`eastus2`):**
 - **Admin Dashboard:** `https://ca-khronos-admin-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io`
