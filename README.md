@@ -15,15 +15,15 @@
 | 1 | **Definición del Caso de Uso y KPIs** | Agente de Ventas, Inventario y Logística de Pedidos (**Khronos**), flujos completos, contratos JSON y 5 KPIs instrumentados en vivo | **10** |
 | 2 | **Selección del Modelo + Infraestructura** | Azure OpenAI (`gpt-5.1-prospectora`) + Small-First (`max_tokens=64`, `T=0.0` / `AZURE_OPENAI_SMALL_DEPLOYMENT_NAME`) + Ollama local | **10** |
 | 3 | **Patrón de Diseño LLM (ReAct / Agentic)** | LangGraph `StateGraph`: ReAct + Input/Output Guardrails + Memory (`CosmosDBSaver` / `DynamoDBSaver` vía Puerto) + LLM-as-a-Judge + Max Steps (`8`) | **10** |
-| 4 | **Docker / Contenerización** | 3 Dockerfiles multi-stage (`python:3.12-slim`, `nginxinc/nginx-unprivileged:alpine`), `non-root`, `HEALTHCHECK`, `.dockerignore`, `no-new-privileges` | **8** |
+| 4 | **Docker / Contenerización** | 3 Dockerfiles multi-stage (`python:3.12-slim`, `nginxinc/nginx-unprivileged:alpine`), `non-root`, `HEALTHCHECK`, **ACR (`acrkhronosp35f98`)** y **Azure Container Apps** | **8** |
 | 5 | **Tooling Serverless** | Azure Functions v4 (`DFApp` Python 3.12, Flex Consumption en `eastus2`), 5 endpoints HTTP con contratos Pydantic JSON e idempotencia | **8** |
 | 6 | **Arquitectura de la Solución** | Arquitectura Hexagonal + Microservicios + Azure Functions + Durable Functions + Key Vault + Application Insights (diagramas Mermaid) | **10** |
 | 7 | **Diseño del Conjunto de Tools** | 5 tools formales (`check_inventory`, `get_faq_and_policies`, `calculate_shipping_quote`, `create_order`, `manage_order_fulfillment`) + `/api/agent/tools-schema` | **10** |
 | 8 | **Workflows Serverless** | Azure Durable Functions (`order_fulfillment_orchestrator`) con `RetryOptions` exponencial y **Patrón Saga** (compensación automática de stock) | **6** |
-| 9 | **CI/CD Completo** | `.github/workflows/ci-cd.yml`: `pytest`, build Docker multi-stage, Trivy vulnerability scan (`HIGH,CRITICAL`) y deploy OIDC a Azure | **6** |
+| 9 | **CI/CD Completo** | `.github/workflows/ci-cd.yml`: `pytest` offline, Docker multi-stage + Trivy (`HIGH,CRITICAL`) y deploy OIDC a **Azure Functions** + **ACR / Container Apps** | **6** |
 | 10 | **Optimización de Costos y Performance** | FinOps: Small-First, Caché TTL (`120s`, **25,797.5x** speedup), recorte de contexto (`16` msgs), límite ReAct (`8`) y tabla comparativa cuantitativa | **7** |
 | 11 | **Observabilidad, Logs y Auditoría** | Logs JSON sanitizados con `trace_id`, `/api/metrics` (5 KPIs + auditoría) y `azure-monitor-opentelemetry` hacia Application Insights | **7** |
-| 12 | **Documentación Final, Seguridad, HA/DR y Pruebas** | `README.md`, `docs/GUIA_USUARIO.md`, `docs/GUIA_ADMINISTRADOR.md`, `docs/REPORTE_PRUEBAS_E2E.md`, Bicep/PS IaC y `pytest` (`29/29`) | **8** |
+| 12 | **Documentación Final, Seguridad, HA/DR y Pruebas** | `README.md`, `docs/GUIA_USUARIO.md`, `docs/GUIA_ADMINISTRADOR.md`, `docs/REPORTE_PRUEBAS_E2E.md`, Bicep/PS IaC y `pytest` (`20/20` offline, `29/29` E2E live verificado) | **8** |
 
 ---
 
@@ -39,10 +39,10 @@
 - **Flujo completo de tareas del agente:**
   1. Validación de Términos y Condiciones (en canal WhatsApp).
   2. Clasificación de seguridad (*Input Guardrail*) para filtrar *prompt injection*, violencia, spam repetitivo o derivación explícita.
-  3. Razonamiento **ReAct**: consulta catálogo (`check_inventory`) y políticas (`get_faq_and_policies`).
+  3. Razonamiento **ReAct**: consulta catálogo (`check_inventory`, sin exponer IDs internos `PROD-xxx` al cliente) y políticas (`get_faq_and_policies`).
   4. Cotización logística exacta (`calculate_shipping_quote`) con tarifa por zona (Lima Zonas 1/2/3 o Provincia vía Olva Courier), adelanto del 50% y próxima fecha de entrega (miércoles o sábado).
   5. Registro idempotente de orden (`create_order`) generando `ORD-YYYYMMDD-XXXXXX` y cuentas oficiales de pago (Yape/Plin/BCP).
-  6. Ejecución y seguimiento del workflow multi-paso (`manage_order_fulfillment`) en Azure Durable Functions.
+  6. Ejecución del workflow multi-paso (`manage_order_fulfillment`) en Azure Durable Functions y **pausa automática a `human_handoff`** al recibir el comprobante para que el asesor/diseñador coordine el diseño personalizado.
   7. Auditoría anti-alucinación (*Output Guardrail*) antes de responder al usuario.
 - **Límites del sistema:**
   - Máximo `8` iteraciones ReAct por turno (`AGENT_MAX_REACT_STEPS=8`).
@@ -84,7 +84,7 @@
 - **Patrón Principal:** **ReAct (Reason + Act) + Tool-Calling** implementado en LangGraph (`StateGraph`).
 - **Patrones Complementarios:**
   1. **Guardrail Pattern (Input & Output):** `intent_classifier_node` bloquea *prompt injection*, violencia y spam con contadores progresivos hacia *human handoff*; `output_guardrail_node` valida fidelidad al contexto.
-  2. **LLM-as-a-Judge:** `output_guardrail_node` audita la salida del asistente contra los `ToolMessage` del turno.
+  2. **LLM-as-a-Judge:** `output_guardrail_node` audita la salida del asistente contra el `SYSTEM_PROMPT`, hasta los últimos `8` mensajes del cliente y hasta `6` `ToolMessage` etiquetados con `[tool_name]`.
   3. **Memory Pattern (Hexagonal Ports & Adapters):** Persistencia conversacional por `thread_id` seleccionable vía `PERSISTENCE_PROVIDER` entre **Azure Cosmos DB Serverless** (`CosmosDBSaver` en `cosmos-khronos-p3-5f98`), **Amazon DynamoDB** (`DynamoDBSaver`) o `MemorySaver` en pruebas, junto al puerto `ContactsRepositoryPort` (`CosmosDBContactsAdapter`, `DynamoDBContactsAdapter`, `InMemoryContactsAdapter`).
   4. **Small-First Routing & Context Trimming:** `trim_conversation_window()` preserva pares `AIMessage(tool_calls) + ToolMessage` sin superar `16` mensajes y `route_assistant` corta bucles en `max_react_steps = 8`.
 
@@ -104,7 +104,7 @@ flowchart TD
 ### 3.3 Trade-offs del Patrón ReAct + Guardrails
 - **Ventaja:** Autonomía real para recuperarse de errores (comprobado en vivo: el agente falló una llamada `404` por ID aproximado, consultó `check_inventory`, obtuvo `PROD-003` y completó la cotización).
 - **Costo/Latencia:** Cada ciclo ReAct + juez de salida agrega 1 llamada LLM (~`0.8–1.5s`). Se mitiga con límite `max_react_steps=8`, `small_llm` (`max_tokens=64`, `T=0.0`) y caché TTL en tools de lectura.
-- **Riesgo conocido:** El juez estricto puede generar falsos positivos (`output_guardrail_hallucination`) cuando el asistente cita reglas operativas del *System Prompt* (ej. datos de pago) que no provienen de un `ToolMessage` reciente.
+- **Riesgo conocido y mitigado (`v3`):** El juez estricto originalmente generaba falsos positivos cuando el asistente citaba reglas del *System Prompt* o temáticas personalizadas mencionadas en turnos previos; quedó mitigado inyectando literalmente `SYSTEM_PROMPT`, hasta 8 mensajes recientes del cliente y los `[tool_name]` en `output_guardrail_node`.
 
 ---
 
@@ -139,7 +139,11 @@ Desplegado realmente en **`https://func-khronos-p3-5f98.azurewebsites.net`** (`e
 
 ```mermaid
 flowchart LR
-    U["Usuario (WhatsApp / REST / Dashboard)"] --> ORQ["Orquestador FastAPI + LangGraph (agent-chat)"]
+    U["Usuario (WhatsApp Cloud API / REST)"] --> ORQ["Container App: Orquestador FastAPI + LangGraph (ca-khronos-agent-p3-5f98)"]
+    OPS["Asesor Humano"] --> ADM["Container App: Admin Dashboard Angular (ca-khronos-admin-p3-5f98)"]
+    ADM <-->|"REST + WebSockets"| ORQ
+    ACR["Azure Container Registry (acrkhronosp35f98)"] -.->|"Imágenes non-root"| ORQ
+    ACR -.->|"Imagen nginx unprivileged"| ADM
     ORQ -->|"Small-First & ReAct"| AOAI["Azure OpenAI (LLM + Judge)"]
     ORQ -->|"Checkpoints & Contactos (Puerto Hexagonal)"| CDB["Azure Cosmos DB Serverless (cosmos-khronos-p3-5f98) / DynamoDB"]
     ORQ -->|"HTTPS + x-functions-key + X-Trace-Id"| AF["Azure Functions v4 (func-khronos-p3-5f98)"]
@@ -150,6 +154,11 @@ flowchart LR
     ORQ -->|"OpenTelemetry"| AI["Application Insights (appi-khronos-p3-5f98)"]
     AF -->|"Host & Worker Telemetry"| AI
 ```
+
+**Endpoints desplegados en vivo (`eastus2`):**
+- **Admin Dashboard:** `https://ca-khronos-admin-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io`
+- **Orquestador (`agent-chat`):** `https://ca-khronos-agent-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io`
+- **Azure Functions + Durable:** `https://func-khronos-p3-5f98.azurewebsites.net`
 
 **Flujo completo:** `Usuario → Orquestador (Input Guardrail + ReAct) → Azure OpenAI → Tool(s) Serverless (Azure Functions) → Durable Workflow (Saga) → Azure OpenAI (Output Guardrail) → Usuario`.
 
@@ -233,7 +242,7 @@ stateDiagram-v2
   1. `test-and-lint`: `compileall` + `pytest tests/unit tests/integration -m "not live_azure"` con cobertura.
   2. `docker-build-and-scan`: build multi-stage de las 3 imágenes + escaneo **Trivy** (`CRITICAL,HIGH`).
   3. `deploy-azure-functions`: autenticación **OIDC sin contraseñas** (`azure/login@v2`), remote build en Azure y smoke test HTTP en `/api/health`.
-  4. `deploy-orchestrator`: disparo seguro vía webhook/ACR usando GitHub Secrets.
+  4. `deploy-container-apps`: login OIDC + `az acr login` en `acrkhronosp35f98`, build/push `linux/amd64` de `agent-chat` y `admin-dashboard` (con `API_BASE_URL` y `WS_BASE_URL` apuntando al orquestador en Azure), `az containerapp update` en `ca-khronos-agent-p3-5f98` / `ca-khronos-admin-p3-5f98` y smoke tests HTTP.
 - **Secretos e Identidad:** Cero claves en el repositorio (`.gitignore` excluye `.env`, `local.settings.json`, `*.zip`). En Azure, `kv-khronos-p3-5f98` almacena `FunctionAppHostKey` y `AppInsightsConnectionString` con acceso RBAC por **Managed Identity** (`Key Vault Secrets User`). En el orquestador, `API_ACCESS_KEY` protege endpoints administrativos y `telemetry.py` enmascara secretos en logs.
 
 ---
@@ -301,16 +310,16 @@ union AppTraces, AppExceptions
 
 ## 12. Pruebas, Resultados Medidos y Riesgos
 
-### 12.1 Resultados de la Suite `pytest` (`29/29 PASSED` en `141.76s`)
+### 12.1 Resultados de la Suite `pytest` (`20/20` Offline Actual · `29/29 PASSED` en Ejecución Completa Live)
 
-- **Unitarias (`tests/unit/` — 14 tests):**
-  - `test_serverless_tools.py` (`4/4`), `test_durable_workflow.py` (`2/2`), `test_agent_nodes_and_finops.py` (`5/5`), `test_hexagonal_persistence.py` (`3/3`).
+- **Unitarias (`tests/unit/` — 16 tests):**
+  - `test_serverless_tools.py` (`4/4`), `test_durable_workflow.py` (`2/2`), `test_agent_nodes_and_finops.py` (`7/7`, incluyendo contexto multi-turno del juez y *handoff* automático tras pago), `test_hexagonal_persistence.py` (`3/3`).
 - **Integración (`tests/integration/` — 3 tests):**
   - `test_e2e_langgraph_react_flow_and_rest_api`, `test_live_azure_functions_tools_and_durable_workflow` y `test_live_azure_cosmos_persistence_and_memory`.
 - **End-to-End Happy Path & Unhappy Path (`tests/e2e/test_e2e_happy_unhappy_paths.py` — 12 tests):**
   - **6 Happy Path (`TC-E2E-HP-01`..`06`):** Jornada completa de 4 turnos en vivo con Azure OpenAI + Azure Functions + Cosmos DB (`69.99s`), FAQ + caché TTL, cotización Olva Courier, idempotencia de orden/workflow, recuperación ante fallo transitorio en Durable Functions y flujo WhatsApp con T&C + imagen real.
   - **6 Unhappy Path (`TC-E2E-UP-01`..`06`):** Bloqueo progresivo de *prompt injection*, derivación explícita / rechazo de T&C en WhatsApp, fallo permanente de pago con **Saga rollback** y restauración real de stock en Azure, validación de `ERR_*` (`422/404/409`), seguridad `401` + corte anti-bucle ReAct, consulta fuera de dominio en vivo y detección de alucinación.
-  - Detalle completo en [docs/REPORTE_PRUEBAS_E2E.md](docs/REPORTE_PRUEBAS_E2E.md).
+  - Detalle completo en [docs/REPORTE_PRUEBAS_E2E.md](docs/REPORTE_PRUEBAS_E2E.md). *(Total del repositorio: `31` tests tras incorporar los 2 unitarios de `v3`/`v4`; suite offline CI `20/20` pasando al `100%`.)*
 
 ### 12.2 Resultados Reales de Carga y Workflows en Azure (`tests/load/benchmark_results.json`)
 
@@ -336,7 +345,7 @@ Ejecutado el `2026-12-05T23:29:38Z` con `25` peticiones por endpoint (`concurren
 | **Cold-start en Flex Consumption (`~4s`)** | Latencia elevada en 1ra petición | Media | Caché TTL `120s` en orquestador + recomendación de `alwaysReady=1` para producción |
 | **Duplicación de pedidos/descuentos ante reintentos** | Pérdida de integridad de stock | Media | `idempotency_key` persistida en `KhronosIdempotency` + flag `stock_reserved` + Saga rollback |
 | **Bucles infinitos de Tool-Calling o Prompt Injection** | Costo LLM descontrolado / fuga de reglas | Media | `AGENT_MAX_REACT_STEPS=8`, `intent_classifier_node`, rate limit `60 req/min` |
-| **Falsos positivos en LLM-as-a-Judge** | Alerta innecesaria al usuario | Media | Documentado; mitigación futura incluyendo resumen de reglas operativas permitidas en contexto del juez |
+| **Falsos positivos en LLM-as-a-Judge** | Alerta innecesaria al usuario | Baja (Mitigado) | Mitigado en `v3`: `output_guardrail_node` recibe `SYSTEM_PROMPT`, últimos 8 mensajes del cliente y `[tool_name]` de las tools |
 | **Exposición de secretos en código o logs** | Compromiso de cuentas cloud | Baja | Key Vault + Managed Identity + `.gitignore`/`.dockerignore` + `_sanitize()` en logs JSON |
 
 ---

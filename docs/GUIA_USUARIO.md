@@ -31,20 +31,21 @@ KhronosGen es un agente inteligente conversacional diseñado para ayudarte de pr
 Puedes probar o integrar el agente directamente desde la interfaz interactiva Swagger en `/docs` o mediante una petición HTTP `POST`:
 
 ```bash
-curl -X POST "http://localhost:8000/api/agent/chat" \
+curl -X POST "https://ca-khronos-agent-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io/api/agent/chat" \
   -H "Content-Type: application/json" \
   -d '{
     "thread_id": "51999111222",
     "message": "Hola, busco una taza mágica con asa de corazón y envío a Surco, Av. Benavides 1230 frente al parque."
   }'
 ```
+*(En desarrollo local usa `http://localhost:8000/api/agent/chat`.)*
 
 **Respuesta esperada (JSON):**
 ```json
 {
   "trace_id": "7f3b...",
   "thread_id": "51999111222",
-  "response": "La Taza Mágica 11 oz Asa Corazón (PROD-003) cuesta S/. 14.50...",
+  "response": "La Taza Mágica 11 oz Asa Corazón cuesta S/. 14.50...",
   "request_handoff": false,
   "rejected": false,
   "steps": 3,
@@ -56,7 +57,7 @@ curl -X POST "http://localhost:8000/api/agent/chat" \
 ```
 
 ### Canal C: Panel de Asesores Humanos (Admin Dashboard)
-Disponible en `http://localhost:4200` para que el equipo de atención visualice conversaciones en tiempo real vía WebSockets y tome el control cuando el cliente concreta el pago o solicita un humano.
+Disponible en `https://ca-khronos-admin-p3-5f98.happyrock-123809cc.eastus2.azurecontainerapps.io` (o `http://localhost:4200` en local) para que el equipo de atención visualice conversaciones en tiempo real vía WebSockets y tome el control cuando el cliente concreta el pago o solicita un humano.
 
 ---
 
@@ -64,11 +65,11 @@ Disponible en `http://localhost:4200` para que el equipo de atención visualice 
 
 | Paso | Qué escribe el cliente | Qué hace el agente internamente |
 |---|---|---|
-| **1. Exploración** | *"¿Qué tazas mágicas tienen disponibles?"* | Invoca `check_inventory` y muestra 2–3 opciones con precio, stock e imagen. |
+| **1. Exploración** | *"¿Qué tazas mágicas tienen disponibles?"* | Invoca `check_inventory` y muestra 2–3 opciones con nombre comercial, precio e imagen (sin exponer IDs internos). |
 | **2. Dudas** | *"¿Qué días entregan y cuánto demora?"* | Invoca `get_faq_and_policies` y responde con fechas/horarios oficiales (Miércoles y Sábados, 10 AM – 6 PM). |
 | **3. Datos de envío** | *"Quiero la taza mágica asa corazón para Surco, Av. Benavides 1500, frente al parque"* | Verifica distrito/dirección/referencia e invoca `calculate_shipping_quote` para obtener tarifa de Zona 1 (`S/. 10.00`), total (`S/. 24.50`) y adelanto (`S/. 12.25`). |
 | **4. Confirmación** | *"Sí, confírmame el pedido"* | Invoca `create_order` con clave de idempotencia y entrega el `order_id` + cuentas Yape/Plin/BCP. |
-| **5. Pago y seguimiento** | *"Ya pagué por Yape, código YAPE-998877"* | Invoca `manage_order_fulfillment(action='start')` -> ejecuta el Durable Workflow (reserva stock, verifica pago, confirma orden) y entrega el `tracking_code`. |
+| **5. Pago y derivación** | *"Ya pagué por Yape, código YAPE-998877"* *(o foto de voucher)* | Invoca `manage_order_fulfillment(action='start')` -> ejecuta el Durable Workflow en segundo plano y **pausa automáticamente el bot (`human_handoff`)** pasando el chat al asesor/diseñador humano para confirmar pago y coordinar el diseño. |
 | **6. Consulta de estado** | *"¿Cómo va mi pedido ORD-..."* | Invoca `manage_order_fulfillment(action='status')` y muestra estado en tiempo real. |
 
 ---
