@@ -40,7 +40,9 @@ azure-functions/local.settings.json
 *.zip
 tests/load/results/*.tmp
 
-# Documentacion antigua de subcarpetas y enunciado del curso
+# Documentacion auxiliar, de subcarpetas y enunciado del curso
 Proyecto3_Agentes_Serverless_Tools.md
 admin-dashboard/README.md
 agent-chat/*.md
+docs/PRESENTACION_PROYECTO3.md
+docs/DIAGRAMAS_ARQUITECTURA.md
